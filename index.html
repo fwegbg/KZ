@@ -98,7 +98,7 @@ function saveAuth(){
 function logout(){localStorage.removeItem("ct_cfg");location.reload();}
 
 async function ghApi(path, opt={}){
-  const apiBase = "https://github.com" + cfg.u + "/" + cfg.r + path;
+  const apiBase = atob("aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy8=") + cfg.u + "/" + cfg.r + path;
   const res = await fetch(apiBase, {
     ...opt, headers: {"Authorization": "Bearer " + cfg.t, "Accept": "application/vnd.github+json", ...(opt.headers||{})}
   });
