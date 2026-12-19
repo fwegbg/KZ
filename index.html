@@ -8,8 +8,10 @@
 body{font-family:sans-serif;background:#f4f6f9;margin:0;padding:14px;color:#333}
 .box{max-width:740px;margin:auto}
 .card{background:#fff;border-radius:10px;padding:16px;margin-bottom:14px;box-shadow:0 2px 6px rgba(0,0,0,.06)}
-h2{margin:0 0 12px;font-size:16px;border-bottom:1px solid #eee;padding-bottom:8px;display:flex;justify-content:space-between;align-items:center}
-.bar{background:#eef6ff;border-left:4px solid #1890ff;padding:10px;border-radius:6px;font-size:13px;margin-bottom:14px;word-break:break-all}
+h2{margin:0 0 12px;font-size:16px;border-bottom:1px solid #eee;padding-bottom:8px;display:flex;justify-content:space-between;align-
+items:center}
+.bar{background:#eef6ff;border-left:4px solid #1890ff;padding:10px;border-radius:6px;font-size:13px;margin-bottom:14px;word-
+break:break-all}
 input,select{width:100%;padding:9px;margin:5px 0 10px;border:1px solid #ddd;border-radius:6px;box-sizing:border-box;font-size:14px}
 .row{display:flex;gap:8px;align-items:center}
 .rg{display:flex;gap:15px;margin:6px 0 10px;font-size:14px;align-items:center}
@@ -22,7 +24,8 @@ button:disabled{background:#91d5ff;cursor:not-allowed}
 .item{border-bottom:1px solid #f0f0f0;padding:8px 0;font-size:13px}
 .badge{padding:2px 6px;border-radius:4px;font-size:11px;color:#fff}
 .pending{background:#faad14}.running{background:#1890ff}.completed{background:#52c41a}.failed{background:#ff4d4f}
-.treeBox{max-height:320px;overflow-y:auto;border:1px solid #d9d9d9;padding:10px;border-radius:8px;margin:8px 0;display:none;background:#fff}
+.treeBox{max-height:320px;overflow-y:auto;border:1px solid #d9d9d9;padding:10px;border-radius:8px;margin:8px 
+0;display:none;background:#fff}
 .t-node{user-select:none;font-size:13px;line-height:1.9}
 .t-row{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:4px;cursor:pointer}
 .t-row:hover{background:#f0f7ff}
@@ -82,7 +85,8 @@ button:disabled{background:#91d5ff;cursor:not-allowed}
         <option value="mega">MEGA (mega)</option>
         <option value="opendrive">OpenDrive (opendrive)</option>
       </select>
-      <button type="button" id="destBtn" class="btn-sec" style="width:140px;flex-shrink:0" onclick="browseDest()">📂 浏览目录</button>
+      <button type="button" id="destBtn" class="btn-sec" style="width:140px;flex-shrink:0" onclick="browseDest()">📂 浏览目录
+</button>
     </div>
     <div id="destBox" class="treeBox"></div>
     <div class="rg">
@@ -93,16 +97,17 @@ button:disabled{background:#91d5ff;cursor:not-allowed}
     <div id="so" style="display:none">
       <input id="sname" placeholder="追更任务名称 (如：Python全套教程)">
       <div class="row">
-        <select id="edays"><option value="1" selected>每天自动执行</option><option value="3">每 3 天自动执行</option><option value="7">每周 (7天) 自动执行</option></select>
+        <select id="edays"><option value="1" selected>每天自动执行</option><option value="3">每 3 天自动执行</option><option 
+value="7">每周 (7天) 自动执行</option></select>
         <input type="time" id="rtime" value="02:30">
       </div>
     </div>
     <button type="button" id="subBtn" onclick="add()">立即开始转存任务</button>
   </div>
   <div class="card"><h2>定时追更列表</h2><div id="sl">加载中</div></div>
-  <div class="card"><h2>任务队列 <button type="button" class="sm del" onclick="clearDone()">清理已完成</button></h2><div id="tl">加载中</div></div>
+  <div class="card"><h2>任务队列 <button type="button" class="sm del" onclick="clearDone()">清理已完成</button></h2><div id="tl">加
+载中</div></div>
 </div>
-
 <script>
 let cfg = JSON.parse(localStorage.getItem("ct_cfg") || "null");
 let curSha = "", curData = {tasks: [], schedules: [], scan: null, dir_req: null, remotes: []};
@@ -115,14 +120,16 @@ function tp(){document.getElementById("sub").style.display=document.querySelecto
 function updateClock(){
   const tz = document.getElementById("tz").value || "Asia/Shanghai";
   try{
-    const str = new Intl.DateTimeFormat("sv-SE", {timeZone: tz, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit"}).format(new Date());
+    const str = new Intl.DateTimeFormat("sv-SE", {timeZone: tz, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", 
+minute:"2-digit", second:"2-digit"}).format(new Date());
     document.getElementById("clock").innerText = "当前时间：" + str;
   }catch(e){}
 }
 function setTz(){localStorage.setItem("ct_tz", document.getElementById("tz").value); updateClock();}
 function nowStr(){
   const tz = document.getElementById("tz").value || "Asia/Shanghai";
-  return new Intl.DateTimeFormat("sv-SE", {timeZone: tz, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit"}).format(new Date());
+  return new Intl.DateTimeFormat("sv-SE", {timeZone: tz, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-
+digit", second:"2-digit"}).format(new Date());
 }
 
 function checkInit(){
@@ -134,7 +141,8 @@ function checkInit(){
   loadData(); setInterval(loadData, 2500);
 }
 function saveAuth(){
-  const u=document.getElementById("ghUser").value.trim(), r=document.getElementById("ghRepo").value.trim(), t=document.getElementById("ghToken").value.trim();
+  const u=document.getElementById("ghUser").value.trim(), r=document.getElementById("ghRepo").value.trim(), 
+t=document.getElementById("ghToken").value.trim();
   if(!u||!r||!t) return alert("请填写完整信息");
   cfg={u,r,t}; localStorage.setItem("ct_cfg",JSON.stringify(cfg)); location.reload();
 }
@@ -185,12 +193,15 @@ function renderDirReq(){
   if(!dr || !pendingDirEl || dr.status === "pending") return;
   const el = pendingDirEl;
   pendingDirEl = null;
-  if(dr.status === "error"){el.innerHTML = "<div style='color:red;padding:4px 8px;font-size:12px'>" + esc(dr.msg || "读取目录列表失败") + "</div>"; return;}
-  if(!dr.dirs || !dr.dirs.length){el.innerHTML = "<div style='color:#999;padding:4px 8px;font-size:12px'>(此目录下无子文件夹)</div>"; return;}
+  if(dr.status === "error"){el.innerHTML = "<div style='color:red;padding:4px 8px;font-size:12px'>" + esc(dr.msg || "读取目录列表失
+败") + "</div>"; return;}
+  if(!dr.dirs || !dr.dirs.length){el.innerHTML = "<div style='color:#999;padding:4px 8px;font-size:12px'>(此目录下无子文件
+夹)</div>"; return;}
   el.innerHTML = dr.dirs.map(d =>
     '<div class="t-node"><div class="t-row" data-full="' + esc(d.full) + '" onclick="expandDestNode(this,event)">' +
     '<span class="t-arrow">▶</span><span style="flex:1">📁 <b>' + esc(d.name) + '</b></span>' +
-    '<button type="button" class="sm" data-dir="' + esc(d.full) + '" onclick="event.stopPropagation();pickDest(this.dataset.dir)">选定</button></div>' +
+    '<button type="button" class="sm" data-dir="' + esc(d.full) + '" onclick="event.stopPropagation();pickDest(this.dataset.dir)">选
+定</button></div>' +
     '<div class="t-children t-collapsed" data-loaded="0"></div></div>'
   ).join("");
 }
@@ -312,22 +323,27 @@ function renderScan(){
   if(sc.status === "error"){fb.innerHTML = '<span style="color:red">' + esc(sc.msg) + '</span>'; return;}
   if(sc.status === "done" && sc.files && sc.files.length){
     const tree = buildFileTree(sc.files);
-    fb.innerHTML = '<div style="position:sticky;top:-10px;z-index:10;background:#fff;padding-top:8px;margin-top:-10px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">' +
+    fb.innerHTML = '<div style="position:sticky;top:-10px;z-index:10;background:#fff;padding-top:8px;margin-top:-10px;margin-
+bottom:8px;padding-bottom:6px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;flex-
+wrap:wrap;gap:6px;">' +
       '<b>📂 目录预览（' + sc.files.length + ' 项）</b>' +
-      '<div style="display:flex;align-items:center;gap:4px;font-size:12px;color:#096dd9;background:#e6f7ff;padding:2px 6px;border-radius:4px;">' +
+      '<div style="display:flex;align-items:center;gap:4px;font-size:12px;color:#096dd9;background:#e6f7ff;padding:2px 6px;border-
+radius:4px;">' +
       '<span>剥离前缀:</span><button type="button" class="sm" style="margin:0;padding:1px 7px;" onclick="chgDepth(-1)">-</button>' +
       '<b id="depthVal" style="min-width:14px;text-align:center;">' + stripDepth + '</b>' +
       '<button type="button" class="sm" style="margin:0;padding:1px 7px;" onclick="chgDepth(1)">+</button><span>层</span></div>' +
       '<div><button type="button" class="sm" onclick="toggleAll(true)">全选</button>' +
       '<button type="button" class="sm warn" onclick="toggleAll(false)">清空</button></div>' +
-      '<div id="pathPreview" style="width:100%;margin-top:4px;padding:5px 8px;background:#f6ffed;border:1px solid #b7eb8f;border-radius:4px;font-size:12px;color:#389e0d;"></div>' +
+      '<div id="pathPreview" style="width:100%;margin-top:4px;padding:5px 8px;background:#f6ffed;border:1px solid #b7eb8f;border-
+radius:4px;font-size:12px;color:#389e0d;"></div>' +
       '</div>' + renderTreeHtml(tree);
     updatePreview();
   }
 }
 
 async function scanFiles(){
-  const u = document.getElementById("url").value.trim(), c = document.getElementById("code").value.trim(), fb = document.getElementById("fileBox");
+  const u = document.getElementById("url").value.trim(), c = document.getElementById("code").value.trim(), fb = 
+document.getElementById("fileBox");
   if(!u) return alert("请先填写链接");
   fb.dataset.rendered = ""; fb.style.display = "block"; stripDepth = 0;
   fb.innerHTML = '<span style="color:#1890ff">⏳ 正在唤醒云端检索，请稍候...</span>';
@@ -348,17 +364,20 @@ function render(){
   if(tj !== lastTasksJson){
     lastTasksJson = tj;
     document.getElementById("tl").innerHTML = curData.tasks.slice(0,15).map(t=>
-      '<div class="item"><span class="badge ' + t.status + '">' + t.status + '</span> <b>[' + esc(t.target_remote) + (t.sub_path?"/"+esc(t.sub_path):"") + ']</b> ' +
+      '<div class="item"><span class="badge ' + t.status + '">' + t.status + '</span> <b>[' + esc(t.target_remote) + 
+(t.sub_path?"/"+esc(t.sub_path):"") + ']</b> ' +
       (t.status==="failed" ? '<button type="button" class="sm warn" onclick="retryT(' + t.id + ')">重试</button> ' : '') +
       '<button type="button" class="sm del" onclick="delT(' + t.id + ')">删</button>' +
       '<div style="color:#666;word-break:break-all;margin:4px 0;user-select:text">' + esc(t.url) + '</div>' +
-      '<div style="color:' + (t.status==="failed"?"#ff4d4f":"#1890ff") + ';user-select:text">' + esc(t.progress) + ' (' + t.created_at + ')</div></div>'
+      '<div style="color:' + (t.status==="failed"?"#ff4d4f":"#1890ff") + ';user-select:text">' + esc(t.progress) + ' (' + 
+t.created_at + ')</div></div>'
     ).join("") || "暂无任务";
   }
   if(sj !== lastSchedJson){
     lastSchedJson = sj;
     document.getElementById("sl").innerHTML = curData.schedules.map(s=>
-      '<div class="item"><b>' + esc(s.name||"定时追更") + '</b> (每' + s.every_days + '天 ' + s.run_time + ' -> ' + esc(s.target_remote) + ') 上次:' + (s.last_run_date||"未执行") + ' ' +
+      '<div class="item"><b>' + esc(s.name||"定时追更") + '</b> (每' + s.every_days + '天 ' + s.run_time + ' -> ' + esc
+(s.target_remote) + ') 上次:' + (s.last_run_date||"未执行") + ' ' +
       '<button type="button" class="sm" onclick="runS(' + s.id + ')">立即执行</button> ' +
       '<button type="button" class="sm del" onclick="delS(' + s.id + ')">删</button></div>'
     ).join("") || "暂无定时追更";
@@ -368,7 +387,8 @@ function render(){
 async function add(){
   const sel = document.getElementById("rem"), url = document.getElementById("url").value.trim();
   if(!url) return alert("请填写链接");
-  const chks = document.querySelectorAll(".fchk"), sfiles = chks.length ? Array.from(chks).filter(x=>x.checked).map(x=>x.value) : [];
+  const chks = document.querySelectorAll(".fchk"), sfiles = chks.length ? Array.from(chks).filter(x=>x.checked).map(x=>x.value) : 
+[];
   if(chks.length && !sfiles.length) return alert("请至少勾选一个文件");
   const btn = document.getElementById("subBtn");
   btn.disabled = true; btn.innerText = "提交中...";
@@ -376,14 +396,18 @@ async function add(){
     await loadData();
     const isSync = document.querySelectorAll("input[name=m]")[1].checked;
     const sub = document.querySelectorAll("input[name=pm]")[1].checked ? document.getElementById("sub").value.trim() : "";
-    const base = {url, extract_code: document.getElementById("code").value.trim(), target_remote: sel.value, sub_path: sub, selected_files: sfiles, strip_prefix: stripDepth};
+    const base = {url, extract_code: document.getElementById("code").value.trim(), target_remote: sel.value, sub_path: sub, 
+selected_files: sfiles, strip_prefix: stripDepth};
     if(isSync){
       const sid = Math.max(0, ...curData.schedules.map(x=>x.id)) + 1;
-      curData.schedules.unshift({...base, id: sid, name: document.getElementById("sname").value.trim(), every_days: +document.getElementById("edays").value, run_time: document.getElementById("rtime").value||"02:30", active: true});
+      curData.schedules.unshift({...base, id: sid, name: document.getElementById("sname").value.trim(), every_days: 
++document.getElementById("edays").value, run_time: document.getElementById("rtime").value||"02:30", active: true});
     }
     const tid = Math.max(0, ...curData.tasks.map(x=>x.id)) + 1;
-    curData.tasks.unshift({...base, id: tid, is_sync: isSync, status: "pending", progress: "已提交，唤醒云端引擎中...", created_at: nowStr()});
-    document.getElementById("url").value = ""; document.getElementById("fileBox").style.display = "none"; document.getElementById("fileBox").innerHTML = ""; stripDepth = 0; curData.scan = null;
+    curData.tasks.unshift({...base, id: tid, is_sync: isSync, status: "pending", progress: "已提交，唤醒云端引擎中...", created_at: 
+nowStr()});
+    document.getElementById("url").value = ""; document.getElementById("fileBox").style.display = "none"; document.getElementById
+("fileBox").innerHTML = ""; stripDepth = 0; curData.scan = null;
     await saveData("add task", true);
   }finally{btn.disabled = false; btn.innerText = "立即开始转存任务";}
 }
@@ -391,13 +415,18 @@ async function add(){
 async function runS(id){
   await loadData(); const s = curData.schedules.find(x=>x.id===id); if(!s) return;
   const tid = Math.max(0, ...curData.tasks.map(x=>x.id)) + 1;
-  curData.tasks.unshift({id: tid, url: s.url, extract_code: s.extract_code, target_remote: s.target_remote, sub_path: s.sub_path, strip_prefix: s.strip_prefix, is_sync: true, status: "pending", progress: "手动触发追更...", created_at: nowStr()});
+  curData.tasks.unshift({id: tid, url: s.url, extract_code: s.extract_code, target_remote: s.target_remote, sub_path: s.sub_path, 
+strip_prefix: s.strip_prefix, is_sync: true, status: "pending", progress: "手动触发追更...", created_at: nowStr()});
   await saveData("run schedule", true);
 }
-async function delS(id){if(confirm("删除此定时追更?")){await loadData(); curData.schedules=curData.schedules.filter(x=>x.id!==id); await saveData("del schedule");}}
-async function delT(id){if(confirm("确定删除此记录?")){await loadData(); curData.tasks=curData.tasks.filter(x=>x.id!==id); await saveData("del task");}}
-async function retryT(id){await loadData(); const t=curData.tasks.find(x=>x.id===id); if(t){t.status="pending"; t.progress="手动重试排队"; await saveData("retry task",true);}}
-async function clearDone(){await loadData(); curData.tasks=curData.tasks.filter(x=>x.status!=="completed"); await saveData("clear done");}
+async function delS(id){if(confirm("删除此定时追更?")){await loadData(); curData.schedules=curData.schedules.filter(x=>x.id!==id); 
+await saveData("del schedule");}}
+async function delT(id){if(confirm("确定删除此记录?")){await loadData(); curData.tasks=curData.tasks.filter(x=>x.id!==id); await 
+saveData("del task");}}
+async function retryT(id){await loadData(); const t=curData.tasks.find(x=>x.id===id); if(t){t.status="pending"; t.progress="手动重试
+排队"; await saveData("retry task",true);}}
+async function clearDone(){await loadData(); curData.tasks=curData.tasks.filter(x=>x.status!=="completed"); await saveData("clear 
+done");}
 
 checkInit();
 </script>
