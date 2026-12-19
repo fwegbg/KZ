@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>云端转存控制台</title>
+<style>
+body{font-family:sans-serif;background:#f4f6f9;margin:0;padding:14px;color:#333}
+.box{max-width:740px;margin:auto}
+.card{background:#fff;border-radius:10px;padding:16px;margin-bottom:14px;box-shadow:0 2px 6px rgba(0,0,0,.06)}
+h2{margin:0 0 12px;font-size:16px;border-bottom:1px solid #eee;padding-bottom:8px;display:flex;justify-content:space-between;align-items:center}
+.bar{background:#eef6ff;border-left:4px solid #1890ff;padding:10px;border-radius:6px;font-size:13px;margin-bottom:14px}
+input,select{width:100%;padding:9px;margin:5px 0 10px;border:1px solid #ddd;border-radius:6px;box-sizing:border-box;font-size:14px}
+.row{display:flex;gap:8px;align-items:center}
+.rg{display:flex;gap:15px;margin:6px 0 10px;font-size:14px;align-items:center}
+.rg input{width:auto;margin:0}
+button{background:#1890ff;color:#fff;border:none;padding:10px;border-radius:6px;width:100%;font-size:14px;cursor:pointer}
+button:disabled{background:#91d5ff}
+.sm{padding:4px 8px;font-size:12px;width:auto;margin-left:4px}
+.del{background:#ff4d4f}.warn{background:#faad14}
+.item{border-bottom:1px solid #f0f0f0;padding:8px 0;font-size:13px}
+.badge{padding:2px 6px;border-radius:4px;font-size:11px;color:#fff}
+.pending{background:#faad14}.running{background:#1890ff}.completed{background:#52c41a}.failed{background:#ff4d4f}
+</style>
+</head>
+<body>
+<div class="box" id="loginBox" style="display:none;max-width:420px;margin-top:60px">
+  <div class="card">
+    <h2>🔒 管理员身份验证</h2>
+    <input id="ghUser" placeholder="GitHub 用户名">
+    <input id="ghRepo" placeholder="第一个私有仓库名 (如 cloud-transfer)">
+    <input id="ghToken" type="password" placeholder="访问密码 (GitHub Token)">
+    <button type="button" onclick="saveAuth()">解锁进入控制台</button>
+  </div>
+</div>
+
+<div class="box" id="mainBox" style="display:none">
+  <div class="bar" style="display:flex;justify-content:space-between;align-items:center">
+    <span id="st">状态同步中...</span>
+    <button type="button" class="sm del" onclick="logout()">锁定退出</button>
+  </div>
+  <div class="card">
+    <h2>新建云端转存 / 定时追更</h2>
+    <div class="rg">
+      <label><input type="radio" name="m" value="once" checked onchange="tm()"> 单次转存</label>
+      <label><input type="radio" name="m" value="sync" onchange="tm()"> 固定时间定时追更</label>
+    </div>
+    <input id="url" placeholder="粘贴分享链接 (GD / Nextcloud / MEGA / pCloud) 或 已绑定网盘路径">
+    <div class="row">
+      <input id="code" autocomplete="new-password" placeholder="提取码 / 密码 (无密码留空)" style="margin:0">
+      <input id="strip" type="number" min="0" max="10" value="0" placeholder="剥离层数" style="width:110px;margin:0">
+    </div>
+    <select id="rem" style="margin-top:10px">
+      <option value="gdrive">Google Drive (gdrive)</option>
+      <option value="onedrive">OneDrive (onedrive)</option>
+      <option value="pcloud">pCloud (pcloud)</option>
+      <option value="nextcloud">Nextcloud (nextcloud)</option>
+      <option value="mega">MEGA (mega)</option>
+      <option value="opendrive">OpenDrive (opendrive)</option>
+    </select>
+    <div class="rg">
+      <label><input type="radio" name="pm" value="root" checked onchange="tp()"> 默认根目录</label>
+      <label><input type="radio" name="pm" value="custom" onchange="tp()"> 自定义子目录</label>
+    </div>
+    <input id="sub" placeholder="例如：番剧/2026新番" style="display:none">
+    <div id="so" style="display:none">
+      <input id="sname" placeholder="追更任务名称 (如：Python全套教程)">
+      <div class="row">
+        <select id="edays"><option value="1" selected>每天自动执行</option><option value="3">每 3 天自动执行</option><option value="7">每周 (7天) 自动执行</option></select>
+        <input type="time" id="rtime" value="02:30">
+      </div>
+    </div>
+    <button type="button" id="subBtn" onclick="add()">立即开始转存任务</button>
+  </div>
+
+  <div class="card"><h2>定时追更列表</h2><div id="sl">加载中...</div></div>
+  <div class="card"><h2>任务队列 <button type="button" class="sm del" onclick="clearDone()">清理已完成</button></h2><div id="tl">加载中...</div></div>
+</div>
+<script>
+let cfg = JSON.parse(localStorage.getItem("ct_cfg") || "null");
+let curSha = "", curData = {tasks: [], schedules: []};
+
+function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function tm(){document.getElementById("so").style.display=document.querySelectorAll("input[name=m]")[1].checked?"block":"none";}
+function tp(){document.getElementById("sub").style.display=document.querySelectorAll("input[name=pm]")[1].checked?"block":"none";}
+function nowStr(){const d=new Date(Date.now()+8*3600000);return d.toISOString().replace("T"," ").slice(0,19);}
+
+function checkInit(){
+  if(!cfg){document.getElementById("loginBox").style.display="block";return;}
+  document.getElementById("mainBox").style.display="block";
+  loadData();setInterval(loadData, 10000);
+}
+function saveAuth(){
+  const u=document.getElementById("ghUser").value.trim(), r=document.getElementById("ghRepo").value.trim(), t=document.getElementById("ghToken").value.trim();
+  if(!u||!r||!t) return alert("请填写完整信息");
+  cfg={u,r,t};localStorage.setItem("ct_cfg",JSON.stringify(cfg));location.reload();
+}
+function logout(){localStorage.removeItem("ct_cfg");location.reload();}
+
+async function ghApi(path, opt={}){
+  const apiBase = "https://github.com" + cfg.u + "/" + cfg.r + path;
+  const res = await fetch(apiBase, {
+    ...opt, headers: {"Authorization": "Bearer " + cfg.t, "Accept": "application/vnd.github+json", ...(opt.headers||{})}
+  });
+  if(res.status===401){alert("密码(Token)无效，请重新登录");logout();}
+  return res;
+}
+
+async function loadData(){
+  try{
+    const res = await ghApi("/contents/data.json?t=" + Date.now());
+    const j = await res.json();
+    curSha = j.sha;
+    curData = JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));
+    render();
+  }catch(e){document.getElementById("st").innerText="读取私有仓库失败，请检查仓库名或Token权限";}
+}
+
+async function saveData(msg, trigger=false){
+  const content = btoa(unescape(encodeURIComponent(JSON.stringify(curData, null, 2))));
+  await ghApi("/contents/data.json", {
+    method: "PUT", body: JSON.stringify({message: msg, content, sha: curSha})
+  });
+  if(trigger){
+    await ghApi("/dispatches", {method: "POST", body: JSON.stringify({event_type: "run-transfer"})});
+  }
+  await loadData();
+}
+
+function render(){
+  const run = curData.tasks.find(x=>x.status==="running"||x.status==="pending");
+  document.getElementById("st").innerText = run ? ("当前任务 #" + run.id + "：" + run.progress) : "当前引擎：空闲等待中...";
+  document.getElementById("tl").innerHTML = curData.tasks.slice(0,20).map(t=>
+    '<div class="item"><span class="badge ' + t.status + '">' + t.status + '</span> <b>[' + esc(t.target_remote) + (t.sub_path?"/"+esc(t.sub_path):"") + ']</b> ' +
+    (t.status==="failed" ? '<button type="button" class="sm warn" onclick="retryT(' + t.id + ')">重试</button> ' : '') +
+    '<button type="button" class="sm del" onclick="delT(' + t.id + ')">删</button>' +
+    '<div style="color:#666;word-break:break-all;margin:4px 0">' + esc(t.url) + '</div>' +
+    '<div style="color:' + (t.status==="failed"?"#ff4d4f":"#1890ff") + '">' + esc(t.progress) + ' (' + t.created_at + ')</div></div>'
+  ).join("") || "暂无任务";
+
+  document.getElementById("sl").innerHTML = curData.schedules.map(s=>
+    '<div class="item"><b>' + esc(s.name||"定时追更") + '</b> (每' + s.every_days + '天 ' + s.run_time + ' -> ' + esc(s.target_remote) + ') 上次:' + (s.last_run_date||"未执行") + ' ' +
+    '<button type="button" class="sm" onclick="runS(' + s.id + ')">立即执行</button> ' +
+    '<button type="button" class="sm del" onclick="delS(' + s.id + ')">删</button></div>'
+  ).join("") || "暂无定时追更";
+}
+
+async function add(){
+  const url = document.getElementById("url").value.trim();
+  if(!url) return alert("请填写链接");
+  const btn = document.getElementById("subBtn");
+  btn.disabled=true; btn.innerText="提交中...";
+  try{
+    await loadData();
+    const isSync = document.querySelectorAll("input[name=m]")[1].checked;
+    const sub = document.querySelectorAll("input[name=pm]")[1].checked ? document.getElementById("sub").value.trim() : "";
+    const base = {
+      url, extract_code: document.getElementById("code").value.trim(),
+      target_remote: document.getElementById("rem").value, sub_path: sub,
+      strip_prefix: +document.getElementById("strip").value || 0
+    };
+    if(isSync){
+      const sid = Math.max(0, ...curData.schedules.map(x=>x.id)) + 1;
+      curData.schedules.unshift({...base, id: sid, name: document.getElementById("sname").value.trim(), every_days: +document.getElementById("edays").value, run_time: document.getElementById("rtime").value||"02:30", active: true});
+    }
+    const tid = Math.max(0, ...curData.tasks.map(x=>x.id)) + 1;
+    curData.tasks.unshift({...base, id: tid, is_sync: isSync, status: "pending", progress: "已提交，唤醒云端引擎中...", created_at: nowStr()});
+    document.getElementById("url").value = "";
+    await saveData("add task", true);
+  }finally{btn.disabled=false; btn.innerText="立即开始转存任务";}
+}
+
+async function runS(id){
+  await loadData();
+  const s = curData.schedules.find(x=>x.id===id);
+  if(!s) return;
+  const tid = Math.max(0, ...curData.tasks.map(x=>x.id)) + 1;
+  curData.tasks.unshift({id: tid, url: s.url, extract_code: s.extract_code, target_remote: s.target_remote, sub_path: s.sub_path, strip_prefix: s.strip_prefix, is_sync: true, status: "pending", progress: "手动触发追更...", created_at: nowStr()});
+  await saveData("run schedule", true);
+}
+async function delS(id){if(confirm("删除此定时追更?")){await loadData();curData.schedules=curData.schedules.filter(x=>x.id!==id);await saveData("del schedule");}}
+async function delT(id){if(confirm("删除此记录?")){await loadData();curData.tasks=curData.tasks.filter(x=>x.id!==id);await saveData("del task");}}
+async function retryT(id){await loadData();const t=curData.tasks.find(x=>x.id===id);if(t){t.status="pending";t.progress="手动重试...";await saveData("retry task",true);}}
+async function clearDone(){await loadData();curData.tasks=curData.tasks.filter(x=>x.status!=="completed");await saveData("clear done");}
+
+checkInit();
+</script>
+</body>
+</html>
