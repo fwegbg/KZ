@@ -102,9 +102,10 @@ button:disabled{background:#91d5ff;cursor:not-allowed}
   <div class="card"><h2>定时追更列表</h2><div id="sl">加载中</div></div>
   <div class="card"><h2>任务队列 <button type="button" class="sm del" onclick="clearDone()">清理已完成</button></h2><div id="tl">加载中</div></div>
 </div>
+
 <script>
 let cfg = JSON.parse(localStorage.getItem("ct_cfg") || "null");
-let curSha = "", curData = {tasks: [], schedules: [], scan: null, dir_req: null};
+let curSha = "", curData = {tasks: [], schedules: [], scan: null, dir_req: null, remotes: []};
 let stripDepth = 0, lastTasksJson = "", lastSchedJson = "", pendingDirEl = null;
 
 function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
@@ -130,7 +131,7 @@ function checkInit(){
   if(!cfg){document.getElementById("loginBox").style.display="block";return;}
   document.getElementById("mainBox").style.display="block";
   updateClock(); setInterval(updateClock, 1000);
-  loadData(); setInterval(loadData, 4000);
+  loadData(); setInterval(loadData, 2500);
 }
 function saveAuth(){
   const u=document.getElementById("ghUser").value.trim(), r=document.getElementById("ghRepo").value.trim(), t=document.getElementById("ghToken").value.trim();
@@ -170,29 +171,22 @@ async function saveData(msg, trigger=false){
   }
   await loadData();
 }
-
 async function loadDestLevel(parentPath, containerEl){
-  pendingDirEl = containerEl;
+  pendingDirEl = null;
   containerEl.innerHTML = "<div style='color:#1890ff;padding:4px 8px;font-size:12px'>⏳ 正在云端读取网盘子目录（请稍候）...</div>";
   await loadData();
   curData.dir_req = {status: "pending", remote: document.getElementById("rem").value, parent: parentPath, dirs: [], msg: ""};
   await saveData("list dest dirs", true);
+  pendingDirEl = containerEl;
 }
 
 function renderDirReq(){
   const dr = curData.dir_req;
-  if(!dr || !pendingDirEl) return;
-  if(dr.status === "pending") return;
+  if(!dr || !pendingDirEl || dr.status === "pending") return;
   const el = pendingDirEl;
   pendingDirEl = null;
-  if(dr.status === "error"){
-    el.innerHTML = "<div style='color:red;padding:4px 8px;font-size:12px'>" + esc(dr.msg || "读取目录列表失败") + "</div>";
-    return;
-  }
-  if(!dr.dirs || !dr.dirs.length){
-    el.innerHTML = "<div style='color:#999;padding:4px 8px;font-size:12px'>(此目录下无子文件夹)</div>";
-    return;
-  }
+  if(dr.status === "error"){el.innerHTML = "<div style='color:red;padding:4px 8px;font-size:12px'>" + esc(dr.msg || "读取目录列表失败") + "</div>"; return;}
+  if(!dr.dirs || !dr.dirs.length){el.innerHTML = "<div style='color:#999;padding:4px 8px;font-size:12px'>(此目录下无子文件夹)</div>"; return;}
   el.innerHTML = dr.dirs.map(d =>
     '<div class="t-node"><div class="t-row" data-full="' + esc(d.full) + '" onclick="expandDestNode(this,event)">' +
     '<span class="t-arrow">▶</span><span style="flex:1">📁 <b>' + esc(d.name) + '</b></span>' +
@@ -230,8 +224,7 @@ function pickDest(p){
 function buildFileTree(files){
   const root = {dirs:{}, files:[]};
   for(const f of files){
-    const parts = f.name.split("/");
-    const fname = parts.pop();
+    const parts = f.name.split("/"), fname = parts.pop();
     let cur = root;
     for(const d of parts){
       if(!cur.dirs[d]) cur.dirs[d] = {dirs:{}, files:[]};
@@ -259,7 +252,6 @@ function renderTreeHtml(node){
   }
   return html;
 }
-
 function toggleSrcDir(row, e){
   if(e.target.tagName==="INPUT") return;
   const ch = row.nextElementSibling, ar = row.querySelector(".t-arrow");
@@ -278,12 +270,16 @@ function syncSrcParent(el){
   while(p){
     const dchk = p.previousElementSibling.querySelector(".dchk");
     const all = Array.from(p.querySelectorAll(".fchk"));
-    dchk.checked = all.length > 0 && all.every(x=>x.checked);
+    const cnt = all.filter(x=>x.checked).length;
+    dchk.checked = all.length > 0 && cnt === all.length;
+    dchk.indeterminate = cnt > 0 && cnt < all.length;
     p = p.parentElement.closest(".t-children");
   }
 }
 
-function toggleAll(flag){document.querySelectorAll("#fileBox input[type=checkbox]").forEach(x=>x.checked=flag);}
+function toggleAll(flag){
+  document.querySelectorAll("#fileBox input[type=checkbox]").forEach(x=>{x.checked=flag; x.indeterminate=false;});
+}
 
 function chgDepth(delta){
   stripDepth = Math.max(0, Math.min(10, stripDepth + delta));
@@ -305,7 +301,7 @@ function renderScan(){
   if(sc.status === "pending"){
     btn.disabled = true; btn.innerText = "检索中...";
     fb.style.display = "block";
-    fb.innerHTML = '<span style="color:#1890ff">⏳ 正在云端检索网盘目录结构（约需 15～25 秒，请稍候）...</span>';
+    fb.innerHTML = '<span style="color:#1890ff">⏳ 正在云端检索网盘目录结构（请稍候）...</span>';
     return;
   }
   btn.disabled = false; btn.innerText = "🔍 检索文件";
@@ -341,6 +337,11 @@ async function scanFiles(){
 }
 
 function render(){
+  if(curData.remotes && curData.remotes.length){
+    const remEl = document.getElementById("rem"), oldVal = remEl.value;
+    remEl.innerHTML = curData.remotes.map(r => '<option value="' + esc(r) + '">' + esc(r) + ' (已授权)</option>').join("");
+    if(curData.remotes.includes(oldVal)) remEl.value = oldVal;
+  }
   const run = curData.tasks.find(x=>x.status==="running"||x.status==="pending");
   document.getElementById("st").innerText = "当前引擎：" + (run ? ("#" + run.id + " " + run.progress) : "空闲等待中...");
   const tj = JSON.stringify(curData.tasks), sj = JSON.stringify(curData.schedules);
@@ -402,4 +403,3 @@ checkInit();
 </script>
 </body>
 </html>
-
