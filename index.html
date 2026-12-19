@@ -16,11 +16,15 @@ input,select{width:100%;padding:9px;margin:5px 0 10px;border:1px solid #ddd;bord
 .rg input{width:auto;margin:0}
 button{background:#1890ff;color:#fff;border:none;padding:10px;border-radius:6px;width:100%;font-size:14px;cursor:pointer}
 button:disabled{background:#91d5ff}
+.btn-sec{background:#13c2c2}
 .sm{padding:4px 8px;font-size:12px;width:auto;margin-left:4px}
 .del{background:#ff4d4f}.warn{background:#faad14}
 .item{border-bottom:1px solid #f0f0f0;padding:8px 0;font-size:13px}
 .badge{padding:2px 6px;border-radius:4px;font-size:11px;color:#fff}
 .pending{background:#faad14}.running{background:#1890ff}.completed{background:#52c41a}.failed{background:#ff4d4f}
+.treeBox{max-height:260px;overflow-y:auto;border:1px solid #d9d9d9;padding:8px;border-radius:6px;margin:8px 0;display:none;background:#fafafa;font-size:13px}
+.f-row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-bottom:1px dashed #eee}
+.f-row input{width:auto;margin:0}
 </style>
 </head>
 <body>
@@ -48,16 +52,20 @@ button:disabled{background:#91d5ff}
     <input id="url" placeholder="粘贴分享链接 (GD / Nextcloud / MEGA / pCloud) 或 已绑定网盘路径">
     <div class="row">
       <input id="code" autocomplete="new-password" placeholder="提取码 / 密码 (无密码留空)" style="margin:0">
-      <input id="strip" type="number" min="0" max="10" value="0" placeholder="剥离层数" style="width:110px;margin:0">
+      <button type="button" id="scanBtn" class="btn-sec" style="width:130px;flex-shrink:0" onclick="scanFiles()">🔍 检索文件</button>
     </div>
-    <select id="rem" style="margin-top:10px">
-      <option value="gdrive">Google Drive (gdrive)</option>
-      <option value="onedrive">OneDrive (onedrive)</option>
-      <option value="pcloud">pCloud (pcloud)</option>
-      <option value="nextcloud">Nextcloud (nextcloud)</option>
-      <option value="mega">MEGA (mega)</option>
-      <option value="opendrive">OpenDrive (opendrive)</option>
-    </select>
+    <div id="fileBox" class="treeBox"></div>
+    <div class="row" style="margin-top:10px">
+      <select id="rem" style="margin:0">
+        <option value="gdrive">Google Drive (gdrive)</option>
+        <option value="onedrive">OneDrive (onedrive)</option>
+        <option value="pcloud">pCloud (pcloud)</option>
+        <option value="nextcloud">Nextcloud (nextcloud)</option>
+        <option value="mega">MEGA (mega)</option>
+        <option value="opendrive">OpenDrive (opendrive)</option>
+      </select>
+      <input id="strip" type="number" min="0" max="10" value="0" title="剥离源文件夹层数" placeholder="剥离层数" style="width:100px;margin:0">
+    </div>
     <div class="rg">
       <label><input type="radio" name="pm" value="root" checked onchange="tp()"> 默认根目录</label>
       <label><input type="radio" name="pm" value="custom" onchange="tp()"> 自定义子目录</label>
@@ -78,7 +86,7 @@ button:disabled{background:#91d5ff}
 </div>
 <script>
 let cfg = JSON.parse(localStorage.getItem("ct_cfg") || "null");
-let curSha = "", curData = {tasks: [], schedules: []};
+let curSha = "", curData = {tasks: [], schedules: [], scan: null};
 
 function esc(s){return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
 function tm(){document.getElementById("so").style.display=document.querySelectorAll("input[name=m]")[1].checked?"block":"none";}
@@ -88,7 +96,7 @@ function nowStr(){const d=new Date(Date.now()+8*3600000);return d.toISOString().
 function checkInit(){
   if(!cfg){document.getElementById("loginBox").style.display="block";return;}
   document.getElementById("mainBox").style.display="block";
-  loadData();setInterval(loadData, 10000);
+  loadData();setInterval(loadData, 6000);
 }
 function saveAuth(){
   const u=document.getElementById("ghUser").value.trim(), r=document.getElementById("ghRepo").value.trim(), t=document.getElementById("ghToken").value.trim();
@@ -113,6 +121,7 @@ async function loadData(){
     curSha = j.sha;
     curData = JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));
     render();
+    renderScan();
   }catch(e){document.getElementById("st").innerText="读取私有仓库失败，请检查仓库名或Token权限";}
 }
 
@@ -125,6 +134,46 @@ async function saveData(msg, trigger=false){
     await ghApi("/dispatches", {method: "POST", body: JSON.stringify({event_type: "run-transfer"})});
   }
   await loadData();
+}
+
+function toggleAll(flag){document.querySelectorAll(".fchk").forEach(x=>x.checked=flag);}
+
+function renderScan(){
+  const sc = curData.scan, fb = document.getElementById("fileBox"), btn = document.getElementById("scanBtn");
+  if(!sc) return;
+  if(sc.status === "pending"){
+    btn.disabled = true; btn.innerText = "检索中...";
+    fb.style.display = "block";
+    fb.innerHTML = '<span style="color:#1890ff">⏳ 正在云端解析网盘目录（约需 15～25 秒，请稍候自动刷新）...</span>';
+    return;
+  }
+  btn.disabled = false; btn.innerText = "🔍 检索文件";
+  if(fb.dataset.rendered === sc.status + sc.url + (sc.files||[]).length) return;
+  fb.dataset.rendered = sc.status + sc.url + (sc.files||[]).length;
+  fb.style.display = "block";
+  if(sc.status === "error"){
+    fb.innerHTML = '<span style="color:#ff4d4f">' + esc(sc.msg) + '</span>';
+    return;
+  }
+  if(sc.status === "done" && sc.files && sc.files.length){
+    fb.innerHTML = '<div style="margin-bottom:6px;display:flex;justify-content:space-between;align-items:center">' +
+      '<b>📂 共检索到 ' + sc.files.length + ' 个文件：</b>' +
+      '<div><button type="button" class="sm" onclick="toggleAll(true)">全选</button>' +
+      '<button type="button" class="sm warn" onclick="toggleAll(false)">清空</button></div></div>' +
+      sc.files.map(f=>'<label class="f-row"><input type="checkbox" class="fchk" value="' + esc(f.path) + '" checked><span style="flex:1;word-break:break-all">' + esc(f.name) + '</span><span style="color:#888;font-size:12px">' + esc(f.size) + '</span></label>').join("");
+  }
+}
+
+async function scanFiles(){
+  const url = document.getElementById("url").value.trim();
+  if(!url) return alert("请先填写分享链接");
+  const fb = document.getElementById("fileBox");
+  fb.dataset.rendered = "";
+  fb.style.display = "block";
+  fb.innerHTML = '<span style="color:#1890ff">⏳ 正在唤醒云端检索，请稍候...</span>';
+  await loadData();
+  curData.scan = {status: "pending", url: url, code: document.getElementById("code").value.trim(), files: [], msg: ""};
+  await saveData("request scan", true);
 }
 
 function render(){
@@ -148,6 +197,9 @@ function render(){
 async function add(){
   const url = document.getElementById("url").value.trim();
   if(!url) return alert("请填写链接");
+  const chks = document.querySelectorAll(".fchk");
+  const sfiles = chks.length ? Array.from(chks).filter(x=>x.checked).map(x=>x.value) : [];
+  if(chks.length && !sfiles.length) return alert("请至少勾选一个文件");
   const btn = document.getElementById("subBtn");
   btn.disabled=true; btn.innerText="提交中...";
   try{
@@ -157,7 +209,8 @@ async function add(){
     const base = {
       url, extract_code: document.getElementById("code").value.trim(),
       target_remote: document.getElementById("rem").value, sub_path: sub,
-      strip_prefix: +document.getElementById("strip").value || 0
+      strip_prefix: +document.getElementById("strip").value || 0,
+      selected_files: sfiles
     };
     if(isSync){
       const sid = Math.max(0, ...curData.schedules.map(x=>x.id)) + 1;
@@ -166,6 +219,8 @@ async function add(){
     const tid = Math.max(0, ...curData.tasks.map(x=>x.id)) + 1;
     curData.tasks.unshift({...base, id: tid, is_sync: isSync, status: "pending", progress: "已提交，唤醒云端引擎中...", created_at: nowStr()});
     document.getElementById("url").value = "";
+    document.getElementById("fileBox").style.display = "none";
+    curData.scan = null;
     await saveData("add task", true);
   }finally{btn.disabled=false; btn.innerText="立即开始转存任务";}
 }
