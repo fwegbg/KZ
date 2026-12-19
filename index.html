@@ -246,10 +246,10 @@ function renderTreeHtml(node){
   let html = "";
   for(const dName of Object.keys(node.dirs).sort()){
     html += '<div class="t-node"><div class="t-row" onclick="toggleSrcDir(this,event)">' +
-      '<span class="t-arrow">▼</span>' +
+      '<span class="t-arrow">▶</span>' +
       '<input type="checkbox" class="dchk" checked onclick="event.stopPropagation();checkSrcDir(this)">' +
       '<span>📁 <b>' + esc(dName) + '</b></span></div>' +
-      '<div class="t-children">' + renderTreeHtml(node.dirs[dName]) + '</div></div>';
+      '<div class="t-children t-collapsed">' + renderTreeHtml(node.dirs[dName]) + '</div></div>';
   }
   for(const f of node.files){
     html += '<label class="t-row"><span class="t-arrow"></span>' +
