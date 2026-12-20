@@ -68,7 +68,7 @@ button:disabled{background:#91d5ff}
       <label><input type="radio" name="m" value="sync" onchange="tm()"> 固定时间定时追更</label>
     </div>
     <div id="syncHint" style="display:none;background:#fffbe6;border:1px solid #ffe58f;padding:8px 10px;border-radius:6px;margin:4px 0 10px;font-size:13px;color:#664d03">
-      定时追更会固定使用上方填写的分享链接。要追更某个文件夹，请粘贴该文件夹自己的分享链接。检索后勾选的文件仅影响首次立即转存；后续定时追更会处理整个分享链接。
+      默认追更整个分享链接。只追更其中某个文件夹时，先检索并点文件夹旁的【追更此文件夹】；该文件夹后续新增的文件也会纳入追更。勾选单个文件则只追更这些文件。也可以直接粘贴目标文件夹自己的分享链接。
     </div>
     <input id="url" placeholder="粘贴分享链接 (GD / Nextcloud / MEGA / pCloud) 或 已绑定网盘路径">
     <div class="row">
@@ -107,9 +107,9 @@ button:disabled{background:#91d5ff}
   <div class="card"><h2>任务队列 <button type="button" class="sm del" onclick="clearDone()">清理已完成</button></h2><div id="tl">加载中</div></div>
 </div>
 <script>
-let cfg=JSON.parse(localStorage.getItem("ct_cfg")||"null"),curSha="",curData={tasks:[],schedules:[],scan:null,dir_req:null,remotes:[]},stripDepth=0,lastTJ="",lastSJ="",pendingDirEl=null;
+let cfg=JSON.parse(localStorage.getItem("ct_cfg")||"null"),curSha="",curData={tasks:[],schedules:[],scan:null,dir_req:null,remotes:[]},stripDepth=0,lastTJ="",lastSJ="",pendingDirEl=null,selectedDirs=new Set();
 const esc=s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const tm=()=>{const show=document.querySelectorAll("input[name=m]")[1].checked;document.getElementById("so").style.display=show?"block":"none";document.getElementById("syncHint").style.display=show?"block":"none";};
+const tm=()=>{const show=document.querySelectorAll("input[name=m]")[1].checked;document.getElementById("so").style.display=show?"block":"none";document.getElementById("syncHint").style.display=show?"block":"none";updateScopePickerVisibility();};
 const tp=()=>document.getElementById("sub").style.display=document.querySelectorAll("input[name=pm]")[1].checked?"block":"none";
 const nowStr=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:document.getElementById("tz").value||"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(new Date());
 function updateClock(){try{document.getElementById("clock").innerText="当前时间："+nowStr();}catch(e){}}
@@ -164,16 +164,18 @@ function buildFileTree(files){
   for(const f of files){const parts=f.name.split("/"),fn=parts.pop();let cur=root;for(const d of parts){if(!cur.dirs[d])cur.dirs[d]={dirs:{},files:[]};cur=cur.dirs[d];}cur.files.push({...f,shortName:fn});}
   return root;
 }
-function renderTreeHtml(node){
+function renderTreeHtml(node,prefix=""){
   let h="";
-  for(const d of Object.keys(node.dirs).sort())h+='<div class="t-node"><div class="t-row" onclick="toggleSrcDir(this,event)"><span class="t-arrow">▶</span><input type="checkbox" class="dchk" onclick="event.stopPropagation();checkSrcDir(this)"><span>📁 <b>'+esc(d)+'</b></span></div><div class="t-children t-collapsed">'+renderTreeHtml(node.dirs[d])+'</div></div>';
+  for(const d of Object.keys(node.dirs).sort()){const path=prefix?prefix+"/"+d:d;h+='<div class="t-node"><div class="t-row" onclick="toggleSrcDir(this,event)"><span class="t-arrow">▶</span><input type="checkbox" class="dchk" onclick="event.stopPropagation();checkSrcDir(this)"><span>📁 <b>'+esc(d)+'</b></span><button type="button" class="sm scope-picker" style="display:none" data-path="'+esc(path)+'" onclick="event.stopPropagation();toggleScheduleFolder(this)">追更此文件夹</button></div><div class="t-children t-collapsed">'+renderTreeHtml(node.dirs[d],path)+'</div></div>';}
   for(const f of node.files)h+='<label class="t-row"><span class="t-arrow"></span><input type="checkbox" class="fchk" value="'+esc(f.path)+'" onchange="syncSrcParent(this)"><span style="flex:1;word-break:break-all">📄 '+esc(f.shortName)+'</span><span style="color:#888;font-size:12px">'+esc(f.size)+'</span></label>';
   return h;
 }
+function updateScopePickerVisibility(){const show=document.querySelectorAll("input[name=m]")[1].checked;document.querySelectorAll(".scope-picker").forEach(btn=>btn.style.display=show?"inline-block":"none");}
+function toggleScheduleFolder(btn){const path=btn.dataset.path;if(selectedDirs.has(path)){selectedDirs.delete(path);btn.innerText="追更此文件夹";btn.classList.remove("warn");}else{selectedDirs.add(path);btn.innerText="已加入追更";btn.classList.add("warn");}}
 function toggleSrcDir(row,e){if(e.target.tagName==="INPUT")return;const ch=row.nextElementSibling,ar=row.querySelector(".t-arrow");ch.classList.toggle("t-collapsed");ar.innerText=ch.classList.contains("t-collapsed")?"▶":"▼";}
 function checkSrcDir(chk){chk.closest(".t-node").querySelector(".t-children").querySelectorAll("input[type=checkbox]").forEach(x=>x.checked=chk.checked);syncSrcParent(chk);}
 function syncSrcParent(el){let p=el.closest(".t-children");while(p){const d=p.previousElementSibling.querySelector(".dchk"),all=Array.from(p.querySelectorAll(".fchk")),c=all.filter(x=>x.checked).length;d.checked=all.length>0&&c===all.length;d.indeterminate=c>0&&c<all.length;p=p.parentElement.closest(".t-children");}}
-function toggleAll(f){document.querySelectorAll("#fileBox input[type=checkbox]").forEach(x=>{x.checked=f;x.indeterminate=false;});}
+function toggleAll(f){document.querySelectorAll("#fileBox input[type=checkbox]").forEach(x=>{x.checked=f;x.indeterminate=false;});if(!f){selectedDirs.clear();document.querySelectorAll(".scope-picker").forEach(btn=>{btn.innerText="追更此文件夹";btn.classList.remove("warn");});}}
 function chgDepth(d){stripDepth=Math.max(0,Math.min(10,stripDepth+d));document.getElementById("depthVal").innerText=stripDepth;updatePreview();}
 function updatePreview(){const b=document.getElementById("pathPreview"),f=document.querySelector(".fchk");if(!b||!f)return;const pts=f.value.split("||")[0].split("/");b.innerText="✨ 剥离后首文件示例："+(pts.length<=stripDepth?pts[pts.length-1]:pts.slice(stripDepth).join("/"));}
 function renderScan(){
@@ -183,30 +185,31 @@ function renderScan(){
   if(sc.status==="error"){fb.innerHTML='<span style="color:red">'+esc(sc.msg)+'</span>';return;}
   if(sc.status==="done"&&sc.files&&sc.files.length){
     fb.innerHTML='<div style="position:sticky;top:-10px;z-index:10;background:#fff;padding:6px 0;margin-top:-10px;margin-bottom:8px;border-bottom:1px solid #eee;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><b>📂 目录（'+sc.files.length+' 项）</b><div style="display:flex;align-items:center;gap:4px;font-size:12px;color:#096dd9;background:#e6f7ff;padding:2px 6px;border-radius:4px"><span>剥离前缀:</span><button type="button" class="sm" style="margin:0;padding:1px 7px" onclick="chgDepth(-1)">-</button><b id="depthVal" style="min-width:14px;text-align:center">'+stripDepth+'</b><button type="button" class="sm" style="margin:0;padding:1px 7px" onclick="chgDepth(1)">+</button><span>层</span></div><div><button type="button" class="sm" onclick="toggleAll(true)">全选</button><button type="button" class="sm warn" onclick="toggleAll(false)">清空</button></div><div id="pathPreview" style="width:100%;margin-top:4px;padding:4px 8px;background:#f6ffed;border:1px solid #b7eb8f;border-radius:4px;font-size:12px;color:#389e0d"></div></div>'+renderTreeHtml(buildFileTree(sc.files));
+    updateScopePickerVisibility();
     updatePreview();
   }
 }
-async function scanFiles(){const u=document.getElementById("url").value.trim(),c=document.getElementById("code").value.trim(),fb=document.getElementById("fileBox");if(!u)return alert("请先填写链接");fb.dataset.rendered="";fb.style.display="block";stripDepth=0;fb.innerHTML='<span style="color:#1890ff">⏳ 唤醒云端检索中...</span>';await loadData();curData.scan={status:"pending",url:u,code:c,files:[],msg:""};await saveData("scan",true);}
+async function scanFiles(){const u=document.getElementById("url").value.trim(),c=document.getElementById("code").value.trim(),fb=document.getElementById("fileBox");if(!u)return alert("请先填写链接");selectedDirs.clear();fb.dataset.rendered="";fb.style.display="block";stripDepth=0;fb.innerHTML='<span style="color:#1890ff">⏳ 唤醒云端检索中...</span>';await loadData();curData.scan={status:"pending",url:u,code:c,files:[],msg:""};await saveData("scan",true);}
 function render(){
   if(curData.remotes&&curData.remotes.length){const r=document.getElementById("rem"),o=r.value;r.innerHTML=curData.remotes.map(x=>'<option value="'+esc(x)+'">'+esc(x)+' (已授权)</option>').join("");if(curData.remotes.includes(o))r.value=o;}
   const run=curData.tasks.find(x=>x.status==="running"||x.status==="pending");document.getElementById("st").innerText="当前引擎："+(run?("#"+run.id+" "+run.progress):"空闲等待中...");
   const tj=JSON.stringify(curData.tasks),sj=JSON.stringify(curData.schedules);
   if(tj!==lastTJ){lastTJ=tj;document.getElementById("tl").innerHTML=curData.tasks.slice(0,15).map(t=>'<div class="item"><span class="badge '+t.status+'">'+t.status+'</span> <b>['+esc(t.target_remote)+(t.sub_path?"/"+esc(t.sub_path):"")+']</b> '+(t.status==="failed"?'<button type="button" class="sm warn" onclick="retryT('+t.id+')">重试</button> ':'')+'<button type="button" class="sm del" onclick="delT('+t.id+')">删</button><div style="color:#666;word-break:break-all;margin:4px 0">'+esc(t.url)+'</div><div style="color:'+(t.status==="failed"?"#ff4d4f":"#1890ff")+'">'+esc(t.progress)+' ('+t.created_at+')</div></div>').join("")||"暂无任务";}
-  if(sj!==lastSJ){lastSJ=sj;document.getElementById("sl").innerHTML=curData.schedules.map(s=>'<div class="item"><b>'+esc(s.name||"定时追更")+'</b> (每'+s.every_days+'天 '+s.run_time+' -> '+esc(s.target_remote)+') 上次:'+(s.last_run_date||"未执行")+' <button type="button" class="sm" onclick="runS('+s.id+')">立即执行</button> <button type="button" class="sm del" onclick="delS('+s.id+')">删</button></div>').join("")||"暂无定时追更";}
+  if(sj!==lastSJ){lastSJ=sj;document.getElementById("sl").innerHTML=curData.schedules.map(s=>{const dirs=s.selected_dirs||[],files=s.selected_files||[],scope=s.source_scope!=="selected"?"整个分享链接":[dirs.length?"文件夹："+dirs.join("、"):"",files.length?"另含"+files.length+"个文件":""] .filter(Boolean).join("；")||"已选内容";return '<div class="item"><b>'+esc(s.name||"定时追更")+'</b> (每'+s.every_days+'天 '+s.run_time+' -> '+esc(s.target_remote)+')<div style="margin:4px 0;color:#666">范围：'+esc(scope)+'</div>上次:'+(s.last_run_date||"未执行")+' <button type="button" class="sm" onclick="runS('+s.id+')">立即执行</button> <button type="button" class="sm del" onclick="delS('+s.id+')">删</button></div>';}).join("")||"暂无定时追更";}
 }
 async function add(){
   const sel=document.getElementById("rem"),url=document.getElementById("url").value.trim();if(!url)return alert("请填写链接");
-  const chks=document.querySelectorAll(".fchk"),sfiles=chks.length?Array.from(chks).filter(x=>x.checked).map(x=>x.value):[];if(chks.length&&!sfiles.length)return alert("请至少勾选一个文件");
+  const chks=document.querySelectorAll(".fchk"),sfiles=chks.length?Array.from(chks).filter(x=>x.checked).map(x=>x.value):[],isSync=document.querySelectorAll("input[name=m]")[1].checked,sdirs=isSync?Array.from(selectedDirs):[];if(chks.length&&!sfiles.length&&!isSync)return alert("请至少勾选一个文件");
   const btn=document.getElementById("subBtn");btn.disabled=true;btn.innerText="提交中...";
   try{
-    await loadData();const isSync=document.querySelectorAll("input[name=m]")[1].checked,sub=document.querySelectorAll("input[name=pm]")[1].checked?document.getElementById("sub").value.trim():"";
-    const base={url,extract_code:document.getElementById("code").value.trim(),target_remote:sel.value,sub_path:sub,selected_files:sfiles,strip_prefix:stripDepth};
-    if(isSync){const sid=Math.max(0,...curData.schedules.map(x=>x.id))+1;curData.schedules.unshift({...base,id:sid,name:document.getElementById("sname").value.trim(),every_days:+document.getElementById("edays").value,run_time:document.getElementById("rtime").value||"02:30",active:true});}
+    await loadData();const sub=document.querySelectorAll("input[name=pm]")[1].checked?document.getElementById("sub").value.trim():"";
+    const base={url,extract_code:document.getElementById("code").value.trim(),target_remote:sel.value,sub_path:sub,selected_files:sfiles,selected_dirs:sdirs,strip_prefix:stripDepth};
+    if(isSync){const sid=Math.max(0,...curData.schedules.map(x=>x.id))+1,sourceScope=sfiles.length||sdirs.length?"selected":"all";curData.schedules.unshift({...base,id:sid,source_scope:sourceScope,name:document.getElementById("sname").value.trim(),every_days:+document.getElementById("edays").value,run_time:document.getElementById("rtime").value||"02:30",active:true});}
     const tid=Math.max(0,...curData.tasks.map(x=>x.id))+1;curData.tasks.unshift({...base,id:tid,is_sync:isSync,status:"pending",progress:"已提交，唤醒云端引擎中...",created_at:nowStr()});
-    document.getElementById("url").value="";document.getElementById("fileBox").style.display="none";document.getElementById("fileBox").innerHTML="";stripDepth=0;curData.scan=null;await saveData("add task",true);
+    document.getElementById("url").value="";document.getElementById("fileBox").style.display="none";document.getElementById("fileBox").innerHTML="";selectedDirs.clear();stripDepth=0;curData.scan=null;await saveData("add task",true);
   }finally{btn.disabled=false;btn.innerText="立即开始转存任务";}
 }
-async function runS(id){await loadData();const s=curData.schedules.find(x=>x.id===id);if(!s)return;const tid=Math.max(0,...curData.tasks.map(x=>x.id))+1;curData.tasks.unshift({id:tid,url:s.url,extract_code:s.extract_code,target_remote:s.target_remote,sub_path:s.sub_path,strip_prefix:s.strip_prefix,is_sync:true,status:"pending",progress:"手动触发追更...",created_at:nowStr()});await saveData("run schedule",true);}
+async function runS(id){await loadData();const s=curData.schedules.find(x=>x.id===id);if(!s)return;const tid=Math.max(0,...curData.tasks.map(x=>x.id))+1,selected=s.source_scope==="selected";curData.tasks.unshift({id:tid,url:s.url,extract_code:s.extract_code,target_remote:s.target_remote,sub_path:s.sub_path,strip_prefix:s.strip_prefix,selected_files:selected?(s.selected_files||[]):[],selected_dirs:selected?(s.selected_dirs||[]):[],is_sync:true,status:"pending",progress:"手动触发追更...",created_at:nowStr()});await saveData("run schedule",true);}
 async function delS(id){if(confirm("删除此定时追更?")){await loadData();curData.schedules=curData.schedules.filter(x=>x.id!==id);await saveData("del schedule");}}
 async function delT(id){
   await loadData();
