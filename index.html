@@ -67,6 +67,9 @@ button:disabled{background:#91d5ff}
       <label><input type="radio" name="m" value="once" checked onchange="tm()"> 单次转存</label>
       <label><input type="radio" name="m" value="sync" onchange="tm()"> 固定时间定时追更</label>
     </div>
+    <div id="syncHint" style="display:none;background:#fffbe6;border:1px solid #ffe58f;padding:8px 10px;border-radius:6px;margin:4px 0 10px;font-size:13px;color:#664d03">
+      定时追更会固定使用上方填写的分享链接。要追更某个文件夹，请粘贴该文件夹自己的分享链接。检索后勾选的文件仅影响首次立即转存；后续定时追更会处理整个分享链接。
+    </div>
     <input id="url" placeholder="粘贴分享链接 (GD / Nextcloud / MEGA / pCloud) 或 已绑定网盘路径">
     <div class="row">
       <input id="code" autocomplete="new-password" placeholder="提取码 / 密码 (无密码留空)" style="margin:0">
@@ -106,7 +109,7 @@ button:disabled{background:#91d5ff}
 <script>
 let cfg=JSON.parse(localStorage.getItem("ct_cfg")||"null"),curSha="",curData={tasks:[],schedules:[],scan:null,dir_req:null,remotes:[]},stripDepth=0,lastTJ="",lastSJ="",pendingDirEl=null;
 const esc=s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const tm=()=>document.getElementById("so").style.display=document.querySelectorAll("input[name=m]")[1].checked?"block":"none";
+const tm=()=>{const show=document.querySelectorAll("input[name=m]")[1].checked;document.getElementById("so").style.display=show?"block":"none";document.getElementById("syncHint").style.display=show?"block":"none";};
 const tp=()=>document.getElementById("sub").style.display=document.querySelectorAll("input[name=pm]")[1].checked?"block":"none";
 const nowStr=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:document.getElementById("tz").value||"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(new Date());
 function updateClock(){try{document.getElementById("clock").innerText="当前时间："+nowStr();}catch(e){}}
