@@ -204,7 +204,22 @@ async function add(){
 }
 async function runS(id){await loadData();const s=curData.schedules.find(x=>x.id===id);if(!s)return;const tid=Math.max(0,...curData.tasks.map(x=>x.id))+1;curData.tasks.unshift({id:tid,url:s.url,extract_code:s.extract_code,target_remote:s.target_remote,sub_path:s.sub_path,strip_prefix:s.strip_prefix,is_sync:true,status:"pending",progress:"手动触发追更...",created_at:nowStr()});await saveData("run schedule",true);}
 async function delS(id){if(confirm("删除此定时追更?")){await loadData();curData.schedules=curData.schedules.filter(x=>x.id!==id);await saveData("del schedule");}}
-async function delT(id){if(confirm("删除此记录?")){await loadData();curData.tasks=curData.tasks.filter(x=>x.id!==id);await saveData("del task");}}
+async function delT(id){
+  await loadData();
+  const task=curData.tasks.find(x=>x.id===id);if(!task)return;
+  const running=task.status==="running";
+  if(!confirm(running?"任务正在搬运，取消可能留下已转存的部分文件。确定取消并删除?":"删除此记录?"))return;
+  if(running){
+    if(!task.run_id)return alert("无法自动停止：没有云端运行编号，请先在 GitHub Actions 中取消运行。");
+    const res=await ghApi("/actions/runs/"+encodeURIComponent(task.run_id)+"/cancel",{method:"POST"});
+    if(!res.ok){
+      const detail=await res.text();
+      return alert("取消云端运行失败（HTTP "+res.status+"）。请确认 Token 有 Actions 写入权限。任务未删除。\n"+detail);
+    }
+  }
+  curData.tasks=curData.tasks.filter(x=>x.id!==id);
+  await saveData("del task",running);
+}
 async function retryT(id){await loadData();const t=curData.tasks.find(x=>x.id===id);if(t){t.status="pending";t.progress="手动重试";await saveData("retry",true);}}
 async function clearDone(){await loadData();curData.tasks=curData.tasks.filter(x=>x.status!=="completed");await saveData("clear");}
 checkInit();
