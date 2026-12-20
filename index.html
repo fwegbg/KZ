@@ -92,10 +92,11 @@ button:disabled{background:#91d5ff}
     <input id="sub" placeholder="例如：番剧/2026新番" style="display:none">
     <div id="so" style="display:none">
       <input id="sname" placeholder="追更任务名称">
-      <div class="row">
-        <select id="edays"><option value="1" selected>每天自动执行</option><option value="3">每 3 天自动执行</option><option value="7">每周 (7天) 自动执行</option></select>
-        <input type="time" id="rtime" value="02:30">
-      </div>
+      <label for="edays">执行频率</label>
+      <select id="edays"><option value="1" selected>每天</option><option value="3">每 3 天</option><option value="7">每周（7 天）</option></select>
+      <label for="rtime">执行时间（北京时间，可修改）</label>
+      <input type="time" id="rtime" value="02:30">
+      <div style="font-size:12px;color:#666;margin:-4px 0 10px">后台每 30 分钟检查一次；任务会在设定时间后的下一次检查时启动。</div>
     </div>
     <button type="button" id="subBtn" onclick="add()">立即开始转存任务</button>
   </div>
@@ -162,8 +163,8 @@ function buildFileTree(files){
 }
 function renderTreeHtml(node){
   let h="";
-  for(const d of Object.keys(node.dirs).sort())h+='<div class="t-node"><div class="t-row" onclick="toggleSrcDir(this,event)"><span class="t-arrow">▶</span><input type="checkbox" class="dchk" checked onclick="event.stopPropagation();checkSrcDir(this)"><span>📁 <b>'+esc(d)+'</b></span></div><div class="t-children t-collapsed">'+renderTreeHtml(node.dirs[d])+'</div></div>';
-  for(const f of node.files)h+='<label class="t-row"><span class="t-arrow"></span><input type="checkbox" class="fchk" value="'+esc(f.path)+'" checked onchange="syncSrcParent(this)"><span style="flex:1;word-break:break-all">📄 '+esc(f.shortName)+'</span><span style="color:#888;font-size:12px">'+esc(f.size)+'</span></label>';
+  for(const d of Object.keys(node.dirs).sort())h+='<div class="t-node"><div class="t-row" onclick="toggleSrcDir(this,event)"><span class="t-arrow">▶</span><input type="checkbox" class="dchk" onclick="event.stopPropagation();checkSrcDir(this)"><span>📁 <b>'+esc(d)+'</b></span></div><div class="t-children t-collapsed">'+renderTreeHtml(node.dirs[d])+'</div></div>';
+  for(const f of node.files)h+='<label class="t-row"><span class="t-arrow"></span><input type="checkbox" class="fchk" value="'+esc(f.path)+'" onchange="syncSrcParent(this)"><span style="flex:1;word-break:break-all">📄 '+esc(f.shortName)+'</span><span style="color:#888;font-size:12px">'+esc(f.size)+'</span></label>';
   return h;
 }
 function toggleSrcDir(row,e){if(e.target.tagName==="INPUT")return;const ch=row.nextElementSibling,ar=row.querySelector(".t-arrow");ch.classList.toggle("t-collapsed");ar.innerText=ch.classList.contains("t-collapsed")?"▶":"▼";}
