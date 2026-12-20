@@ -96,7 +96,7 @@ button:disabled{background:#91d5ff}
       <select id="edays"><option value="1" selected>每天</option><option value="3">每 3 天</option><option value="7">每周（7 天）</option></select>
       <label for="rtime">执行时间（北京时间，可修改）</label>
       <input type="time" id="rtime" value="02:30">
-      <div style="font-size:12px;color:#666;margin:-4px 0 10px">后台每 30 分钟检查一次；任务会在设定时间后的下一次检查时启动。</div>
+      <div style="font-size:12px;color:#666;margin:-4px 0 10px">后台每小时整点检查一次。设为 09:30 会在 10:00 左右启动；设为 09:00 则会在 09:00 检查启动。可按需要把时间设早一些；若错过某次检查，会在后续检查中补上。</div>
     </div>
     <button type="button" id="subBtn" onclick="add()">立即开始转存任务</button>
   </div>
