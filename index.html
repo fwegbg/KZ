@@ -107,7 +107,7 @@ button:disabled{background:#91d5ff}
   <div class="card"><h2>任务队列 <button type="button" class="sm del" onclick="clearDone()">清理已完成</button></h2><div id="tl">加载中</div></div>
 </div>
 <script>
-let cfg=JSON.parse(localStorage.getItem("ct_cfg")||"null"),curSha="",curData={tasks:[],schedules:[],scan:null,dir_req:null,remotes:[]},stripDepth=0,lastTJ="",lastSJ="",pendingDirEl=null,selectedDirs=new Set();
+let cfg=JSON.parse(localStorage.getItem("ct_cfg")||"null"),curSha="",curData={tasks:[],schedules:[],scan:null,dir_req:null,remotes:[]},stripDepth=0,lastTJ="",lastSJ="",pendingDirEl=null,selectedDirs=new Set(),lastAuxRefresh=0,dirReqSubmitting=false;
 const esc=s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 const tm=()=>{const show=document.querySelectorAll("input[name=m]")[1].checked;document.getElementById("so").style.display=show?"block":"none";document.getElementById("syncHint").style.display=show?"block":"none";updateScopePickerVisibility();};
 const tp=()=>document.getElementById("sub").style.display=document.querySelectorAll("input[name=pm]")[1].checked?"block":"none";
@@ -117,7 +117,7 @@ function setTz(){localStorage.setItem("ct_tz",document.getElementById("tz").valu
 function checkInit(){
   const t=localStorage.getItem("ct_tz");if(t)document.getElementById("tz").value=t;
   if(!cfg){document.getElementById("loginBox").style.display="block";return;}
-  document.getElementById("mainBox").style.display="block";updateClock();setInterval(updateClock,1000);loadData();setInterval(loadData,2500);
+  document.getElementById("mainBox").style.display="block";updateClock();setInterval(updateClock,1000);loadData(true);setInterval(loadData,2500);
 }
 function saveAuth(){const u=document.getElementById("ghUser").value.trim(),r=document.getElementById("ghRepo").value.trim(),t=document.getElementById("ghToken").value.trim();if(!u||!r||!t)return alert("请填写完整");cfg={u,r,t};localStorage.setItem("ct_cfg",JSON.stringify(cfg));location.reload();}
 function logout(){localStorage.removeItem("ct_cfg");location.reload();}
@@ -125,21 +125,68 @@ async function ghApi(path,opt={}){
   const res=await fetch(atob("aHR0cHM6Ly9hcGkuZ2l0aHViLmNvbS9yZXBvcy8=")+cfg.u+"/"+cfg.r+path,{...opt,headers:{"Authorization":"Bearer "+cfg.t,"Accept":"application/vnd.github+json",...(opt.headers||{})}});
   if(res.status===401){alert("Token无效");logout();}return res;
 }
-async function loadData(){
+function decodeContent(j){return JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));}
+async function readRepoJson(path){
+  const res=await ghApi("/contents/"+path+"?t="+Date.now());
+  if(res.status===404)return null;
+  if(!res.ok)throw new Error("读取 "+path+" 失败（HTTP "+res.status+"）");
+  return decodeContent(await res.json());
+}
+async function loadData(forceAux=false){
   try{
-    const res=await ghApi("/contents/data.json?t="+Date.now()),j=await res.json();curSha=j.sha;
-    curData=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));
+    const res=await ghApi("/contents/data.json?t="+Date.now());if(!res.ok)throw new Error("读取 data.json 失败（HTTP "+res.status+"）");
+    const j=await res.json();curSha=j.sha;const data=decodeContent(j);
+    const refreshAux=forceAux||!lastAuxRefresh||Date.now()-lastAuxRefresh>=10000||curData.scan?.status==="pending"||curData.dir_req?.status==="pending";
+    if(refreshAux){
+      const [scan,dirReq]=await Promise.all([readRepoJson("scan.json"),readRepoJson("dir_req.json")]);
+      data.scan=scan||data.scan||null;data.dir_req=dirReq||data.dir_req||null;lastAuxRefresh=Date.now();
+    }else{
+      data.scan=curData.scan||data.scan||null;data.dir_req=curData.dir_req||data.dir_req||null;
+    }
+    curData=data;
     render();renderScan();renderDirReq();
   }catch(e){document.getElementById("st").innerText="读取失败，请检查仓库名或Token";}
 }
 async function saveData(msg,trig=false){
-  await ghApi("/contents/data.json",{method:"PUT",body:JSON.stringify({message:msg,content:btoa(unescape(encodeURIComponent(JSON.stringify(curData,null,2)))),sha:curSha})});
+  const data={...curData};delete data.scan;delete data.dir_req;
+  await ghApi("/contents/data.json",{method:"PUT",body:JSON.stringify({message:msg,content:btoa(unescape(encodeURIComponent(JSON.stringify(data,null,2)))),sha:curSha})});
   if(trig)await ghApi("/dispatches",{method:"POST",body:JSON.stringify({event_type:"run-transfer"})});
-  await loadData();
+  await loadData(true);
+}
+async function writeAuxFile(path,data,msg){
+  const current=await ghApi("/contents/"+path+"?t="+Date.now());let sha;
+  if(current.ok)sha=(await current.json()).sha;
+  else if(current.status!==404)throw new Error("读取 "+path+" 失败（HTTP "+current.status+"）");
+  const body={message:msg,content:btoa(unescape(encodeURIComponent(JSON.stringify(data,null,2))))};if(sha)body.sha=sha;
+  const saved=await ghApi("/contents/"+path,{method:"PUT",body:JSON.stringify(body)});
+  if(!saved.ok)throw new Error("保存 "+path+" 失败（HTTP "+saved.status+"）");
+}
+async function requestAux(path,data,eventType,msg){
+  await writeAuxFile(path,data,msg);
+  const dispatch=await ghApi("/dispatches",{method:"POST",body:JSON.stringify({event_type:eventType})});
+  if(!dispatch.ok)throw new Error("启动云端检索失败（HTTP "+dispatch.status+"）");
+  await loadData(true);
+}
+async function markAuxError(path,request,error,msg){
+  request.status="error";request.msg=error.message;
+  try{await writeAuxFile(path,request,msg);}
+  catch(saveError){request.msg+="；错误状态保存失败："+saveError.message;}
+  return request;
 }
 async function loadDestLevel(p,el){
+  if(dirReqSubmitting){el.innerHTML="<div style='color:#fa8c16;padding:4px 8px;font-size:12px'>另一个目录请求正在处理中，请稍后再展开。</div>";if(el.dataset.loaded)el.dataset.loaded="0";return;}
+  dirReqSubmitting=true;let request=null;
   pendingDirEl=null;el.innerHTML="<div style='color:#1890ff;padding:4px 8px;font-size:12px'>⏳ 读取子目录中...</div>";
-  await loadData();curData.dir_req={status:"pending",remote:document.getElementById("rem").value,parent:p,dirs:[],msg:""};await saveData("list dirs",true);pendingDirEl=el;
+  try{
+    await loadData(true);
+    if(curData.dir_req?.status==="pending"){el.innerHTML="<div style='color:#fa8c16;padding:4px 8px;font-size:12px'>另一个目录请求正在处理中，请稍后再展开。</div>";if(el.dataset.loaded)el.dataset.loaded="0";return;}
+    request={request_id:crypto.randomUUID(),status:"pending",remote:document.getElementById("rem").value,parent:p,dirs:[],msg:""};
+    pendingDirEl=el;curData.dir_req=request;
+    await requestAux("dir_req.json",request,"list-dirs","request destination directories");
+  }catch(e){
+    if(request){curData.dir_req=await markAuxError("dir_req.json",request,e,"mark directory request failed");renderDirReq();}
+    else{pendingDirEl=null;el.innerHTML="<div style='color:red;padding:4px 8px;font-size:12px'>"+esc(e.message)+"</div>";}
+  }finally{dirReqSubmitting=false;}
 }
 function renderDirReq(){
   const dr=curData.dir_req;if(!dr||!pendingDirEl||dr.status==="pending")return;
@@ -189,7 +236,17 @@ function renderScan(){
     updatePreview();
   }
 }
-async function scanFiles(){const u=document.getElementById("url").value.trim(),c=document.getElementById("code").value.trim(),fb=document.getElementById("fileBox");if(!u)return alert("请先填写链接");selectedDirs.clear();fb.dataset.rendered="";fb.style.display="block";stripDepth=0;fb.innerHTML='<span style="color:#1890ff">⏳ 唤醒云端检索中...</span>';await loadData();curData.scan={status:"pending",url:u,code:c,files:[],msg:""};await saveData("scan",true);}
+async function scanFiles(){
+  const u=document.getElementById("url").value.trim(),c=document.getElementById("code").value.trim(),fb=document.getElementById("fileBox");
+  if(!u)return alert("请先填写链接");
+  await loadData(true);
+  if(curData.scan?.status==="pending")return alert("已有检索正在处理中，请稍后再试");
+  selectedDirs.clear();fb.dataset.rendered="";fb.style.display="block";stripDepth=0;
+  const request={request_id:crypto.randomUUID(),status:"pending",url:u,code:c,files:[],msg:""};
+  curData.scan=request;renderScan();
+  try{await requestAux("scan.json",request,"scan-files","request source scan");}
+  catch(e){curData.scan=await markAuxError("scan.json",request,e,"mark scan request failed");renderScan();alert(curData.scan.msg);}
+}
 function render(){
   if(curData.remotes&&curData.remotes.length){const r=document.getElementById("rem"),o=r.value;r.innerHTML=curData.remotes.map(x=>'<option value="'+esc(x)+'">'+esc(x)+' (已授权)</option>').join("");if(curData.remotes.includes(o))r.value=o;}
   const run=curData.tasks.find(x=>x.status==="running"||x.status==="pending");document.getElementById("st").innerText="当前引擎："+(run?("#"+run.id+" "+run.progress):"空闲等待中...");
